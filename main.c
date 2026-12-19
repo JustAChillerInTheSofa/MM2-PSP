@@ -1,6 +1,6 @@
-// Тайный след 0.5 / PSP, UTF-8. Один файл, без внешних текстур и шрифтов.
-// Управление: крест — старт/подтверждение, круг — действие/назад,
-// квадрат — одежда, треугольник — ящики, START — сохранить и выйти.
+// Kublox 0.6 for PSP. English UI, embedded fonts and graphics.
+// Cross: play or confirm. Circle: action or back. Square: inventory.
+// Triangle: Clothes. Left and right: orbit or browse. START: save and exit.
 #include <pspkernel.h>
 #include <pspdisplay.h>
 #include <pspctrl.h>
@@ -12,7 +12,7 @@
 #include <stdint.h>
 #include <errno.h>
 
-PSP_MODULE_INFO("Trace 0.5",0,0,5);
+PSP_MODULE_INFO("Kublox",0,0,6);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
 
 #define RGB(r,g,b) (0xff000000u | ((b)<<16) | ((g)<<8) | (r))
@@ -42,15 +42,15 @@ enum { MENU, LOBBY, REVEAL, PLAY, RESULTS };
 enum { CIVIL, SHERIFF, SHADOW };
 enum { NONE, WARDROBE, SHOP };
 enum { CAUGHT, TIMEOUT, LAST_ONE };
-static const char *roleName[] = {"МИРНЫЙ","ШЕРИФ","УБИЙЦА"};
+static const char *roleName[] = {"Innocent","Sheriff","Murderer"};
 static const unsigned roleColor[]={RGB(95,245,180),RGB(96,199,255),RGB(255,107,123)};
 typedef struct { const char *name; int price; unsigned int base, stripe; } Outfit;
 static const Outfit outfit[SKINS]={
-    {"КЛАССИКА", 0,RGB(35,100,220),RGB(229,243,255)},
-    {"ПРИБОЙ",  8,RGB(13,158,177),RGB(123,255,226)},
-    {"ЗАКАТ",  15,RGB(224,76,61),RGB(255,187,83)},
-    {"КОСМОС", 25,RGB(114,62,204),RGB(245,153,255)},
-    {"КОРОНА", 40,RGB(43,47,72),RGB(255,212,72)}
+    {"Classic", 0,RGB(35,100,220),RGB(229,243,255)},
+    {"Surf",  8,RGB(13,158,177),RGB(123,255,226)},
+    {"Sunset",  15,RGB(224,76,61),RGB(255,187,83)},
+    {"Cosmos", 25,RGB(114,62,204),RGB(245,153,255)},
+    {"Crown", 40,RGB(43,47,72),RGB(255,212,72)}
 };
 static Agent unit[PEOPLE];
 static Pos token[COIN_N];
@@ -74,7 +74,7 @@ static float dist2(Pos a, Pos b){
     return x*x+z*z;
 }
 
-// Две чередующиеся копии рядом с EBOOT.PBP. После записи проверяем файл.
+// Alternate between two verified save slots. Keep the existing 0.5 filenames.
 typedef struct { uint32_t magic,seq,balance,items,skin,check; } Record;
 static char paths[2][512];
 static int current=-1, dirty, saveError;
@@ -270,8 +270,8 @@ void lobby(void) {
     cube(0, .8f, 11, 21, .15f, .15f, RGB(115, 75, 40));
 }
 
-// Игровая карта. Один и тот же список перегородок используется для
-// отрисовки, проверки прохода и поиска маршрута.
+// Use the same map geometry for rendering,
+// collision detection and pathfinding.
 typedef struct { float x,z,hw,hd; } Block;
 static const Block desks[]={
     {-4,-4,2.1f,.83f},{4,-4,2.1f,.83f},
@@ -322,7 +322,7 @@ static int stepActor(int i,float dx,float dz){
     return u->moving;
 }
 
-// Поиск пути по сетке 19x19. Боты обходят столы и фонтан.
+// Route bots around desks and the fountain using a 19x19 grid.
 #define GRID 19
 static Pos cellPos(int a) {return (Pos){a%GRID-9,a/GRID-9};}
 static int nearCell(Pos a){
@@ -451,10 +451,10 @@ static void tag(int j){
     if(j==0) viewer=shadow;
     tagCd=shadow==0?5.5f:8.0f;revealTrail(4);
     if(survivors()==1){endRound(LAST_ONE);return;}
-    if(j==0) notify("ВЫ ВЫБЫЛИ");
-    else if(badgeDown) notify("ЖЕТОН НА ЗЕМЛЕ");
-    else if(shadow==0) notify("ВАС ВИДНО НА КАРТЕ");
-    else notify("КРАСНЫЙ СЛЕД");
+    if(j==0) notify("You're out");
+    else if(badgeDown) notify("Badge dropped");
+    else if(shadow==0) notify("You're on the map");
+    else notify("Red trail spotted");
 }
 static int canCatch(void){
     if(sheriff<0 || signalTime<=0) return 0;
@@ -467,22 +467,22 @@ static void takeBadge(int i){
     if(dist2(pos(i),badgeSpot)>1.2f) return;
     badgeDown=0; sheriff=i; unit[i].role=SHERIFF;
     unit[i].think=nav[i]=0;
-    notify(i==0 ? "ВЫ ТЕПЕРЬ ШЕРИФ" : "ЖЕТОН ПОДОБРАН");
+    notify(i==0 ? "You're the sheriff" : "Badge collected");
 }
 static void primary(void){
     if(!unit[0].active || state!=PLAY) return;
     if(shadow==0){
-        if(tagCd>0){notify("МЕТКА НЕ ГОТОВА");return;}
+        if(tagCd>0){notify("Tag recharging");return;}
         int target=nearestTarget(0,2.2f);
-        if(target<0) notify("ПОДОЙДИ БЛИЖЕ");
+        if(target<0) notify("Move closer");
         else tag(target);
     } else if(sheriff==0){
-        if(signalTime<=0) notify("ЖДИ КРАСНЫЙ СЛЕД");
-        else if(!canCatch()) notify("ПОДОЙДИ БЛИЖЕ");
+        if(signalTime<=0) notify("Wait for the trail");
+        else if(!canCatch()) notify("Move closer");
         else endRound(CAUGHT);
     } else if(charge==3){
-        revealTrail(6);charge=0;notify("СЛЕД ОТКРЫТ НА 6 С");
-    } else notify("СОБЕРИ 3 МОНЕТЫ");
+        revealTrail(6);charge=0;notify("Trail visible for 6s");
+    } else notify("Collect 3 coins");
 }
 static void pickups(float dt){
     for(int i=0;i<COIN_N;i++){
@@ -569,7 +569,7 @@ static void botsTick(float dt){
     }
 }
 
-// В каждом ящике одна заранее известная футболка. Повторная покупка исключена.
+// Each shirt has a fixed price and may only be purchased once.
 static void openPage(int which){
     page=which;ask=0;openedTime=noticeTime=0;
     cursor=worn;
@@ -595,13 +595,13 @@ static void pageInput(unsigned pressed){
     }
     if(!(pressed&PSP_CTRL_CROSS)) return;
     if(page==SHOP && !(owned&(1u<<cursor))){
-        if(coins<outfit[cursor].price){notify("НЕ ХВАТАЕТ МОНЕТ");return;}
+        if(coins<outfit[cursor].price){notify("Not enough coins");return;}
         if(!ask){ask=1;return;}
         ask=0; coins-=outfit[cursor].price; owned|=1u<<cursor;
-        openedTime=1.8f;notify("ЯЩИК ОТКРЫТ");
+        openedTime=1.8f;notify("Shirt purchased");
     }else{
         if(!(owned&(1u<<cursor))) return;
-        notify("НАДЕТО");
+        notify("Equipped");
     }
     worn=cursor;
     unit[0].p.shirt=outfit[worn].base;
@@ -671,7 +671,7 @@ static void tick(SceCtrlData pad,unsigned pressed,float dt){
     if(!unit[viewer].active) cycleViewer();
 }
 
-// Офис с двумя рядами рабочих столов и боковыми перегородками.
+// Office with two rows of desks and partitions.
 static float eyeX,eyeZ;
 static void studio(void){
     floorTiles(10,RGB(154,172,187));
@@ -738,30 +738,43 @@ static void actor(int i){
     }
 }
 
-// Экранный шрифт 5x7. Цифры, двоеточие, точка и А-Я.
-static const unsigned char font5[44][7] = {
-    {14,17,19,21,25,17,14}, {4,12,4,4,4,4,14},
-    {14,17,1,2,4,8,31},     {30,1,1,14,1,1,30},
-    {2,6,10,18,31,2,2},     {31,16,16,30,1,1,30},
-    {14,16,16,30,17,17,14}, {31,1,2,4,8,8,8},
-    {14,17,17,14,17,17,14}, {14,17,17,15,1,1,14},
-    {0,4,4,0,4,4,0},        {0,0,0,0,0,6,6},
-    {14,17,17,31,17,17,17}, {31,16,16,30,17,17,30},
-    {30,17,17,30,17,17,30}, {31,16,16,16,16,16,16},
-    {14,10,10,10,10,31,17}, {31,16,16,30,16,16,31},
-    {21,21,21,14,21,21,21}, {14,17,1,6,1,17,14},
-    {17,17,19,21,25,17,17}, {10,4,17,19,21,25,17},
-    {17,18,20,24,20,18,17}, {7,9,9,9,9,9,17},
-    {17,27,21,21,17,17,17}, {17,17,17,31,17,17,17},
-    {14,17,17,17,17,17,14}, {31,17,17,17,17,17,17},
-    {30,17,17,30,16,16,16}, {14,17,16,16,16,17,14},
-    {31,4,4,4,4,4,4},       {17,17,17,15,1,1,14},
-    {4,14,21,21,14,4,4},    {17,17,10,4,10,17,17},
-    {18,18,18,18,18,31,1},  {17,17,17,15,1,1,1},
-    {21,21,21,21,21,21,31}, {21,21,21,21,21,31,1},
-    {24,8,8,14,9,9,14},     {17,17,17,29,21,21,29},
-    {16,16,16,30,17,17,30}, {14,17,1,7,1,17,14},
-    {18,21,21,29,21,21,18}, {15,17,17,15,5,9,17}
+// Embedded 5x7 Latin bitmap font. One row per byte, with bit 4 at the left.
+static const unsigned char font5[128][7] = {
+    ['0']={14,17,19,21,25,17,14}, ['1']={4,12,4,4,4,4,14},
+    ['2']={14,17,1,2,4,8,31},     ['3']={30,1,1,14,1,1,30},
+    ['4']={2,6,10,18,31,2,2},     ['5']={31,16,16,30,1,1,30},
+    ['6']={14,16,16,30,17,17,14}, ['7']={31,1,2,4,8,8,8},
+    ['8']={14,17,17,14,17,17,14}, ['9']={14,17,17,15,1,1,14},
+    [':']={0,4,4,0,4,4,0},        ['.']={0,0,0,0,0,6,6},
+    ['!']={4,4,4,4,4,0,4},        ['?']={14,17,1,2,4,0,4},
+    ['/']={1,1,2,4,8,16,16},      ['-']={0,0,0,31,0,0,0},
+    ['+']={0,4,4,31,4,4,0},       [39]={4,4,8,0,0,0,0},
+    ['A']={14,17,17,31,17,17,17}, ['B']={30,17,17,30,17,17,30},
+    ['C']={14,17,16,16,16,17,14}, ['D']={30,17,17,17,17,17,30},
+    ['E']={31,16,16,30,16,16,31}, ['F']={31,16,16,30,16,16,16},
+    ['G']={14,17,16,23,17,17,15}, ['H']={17,17,17,31,17,17,17},
+    ['I']={14,4,4,4,4,4,14},      ['J']={7,2,2,2,2,18,12},
+    ['K']={17,18,20,24,20,18,17}, ['L']={16,16,16,16,16,16,31},
+    ['M']={17,27,21,21,17,17,17}, ['N']={17,25,25,21,19,19,17},
+    ['O']={14,17,17,17,17,17,14}, ['P']={30,17,17,30,16,16,16},
+    ['Q']={14,17,17,17,21,18,13}, ['R']={30,17,17,30,20,18,17},
+    ['S']={15,16,16,14,1,1,30},   ['T']={31,4,4,4,4,4,4},
+    ['U']={17,17,17,17,17,17,14}, ['V']={17,17,17,17,17,10,4},
+    ['W']={17,17,17,21,21,21,10}, ['X']={17,17,10,4,10,17,17},
+    ['Y']={17,17,10,4,4,4,4},     ['Z']={31,1,2,4,8,16,31},
+    ['a']={0,0,14,1,15,17,15},    ['b']={16,16,30,17,17,17,30},
+    ['c']={0,0,15,16,16,16,15},   ['d']={1,1,15,17,17,17,15},
+    ['e']={0,0,14,17,31,16,14},   ['f']={6,9,8,28,8,8,8},
+    ['g']={0,15,17,17,15,1,14},   ['h']={16,16,30,17,17,17,17},
+    ['i']={4,0,12,4,4,4,14},      ['j']={4,0,12,4,4,4,24},
+    ['k']={16,16,18,20,24,20,18}, ['l']={12,4,4,4,4,4,14},
+    ['m']={0,0,26,21,21,21,21},   ['n']={0,0,30,17,17,17,17},
+    ['o']={0,0,14,17,17,17,14},   ['p']={0,30,17,17,30,16,16},
+    ['q']={0,15,17,17,15,1,1},    ['r']={0,0,22,25,16,16,16},
+    ['s']={0,0,15,16,14,1,30},    ['t']={8,8,30,8,8,9,6},
+    ['u']={0,0,17,17,17,19,13},   ['v']={0,0,17,17,17,10,4},
+    ['w']={0,0,17,17,21,21,10},   ['x']={0,0,17,10,4,10,17},
+    ['y']={0,17,17,17,15,1,14},   ['z']={0,0,31,2,4,8,31}
 };
 
 typedef struct { unsigned int c; float x,y,z; } UiPoint;
@@ -769,35 +782,25 @@ static UiPoint *ui;
 static int used;
 
 static void box(int x, int y, int w, int h, unsigned int c) {
-    if (used + 2 > UI_CAP) return;
+    if (used + 2 > UI_CAP || w <= 0 || h <= 0) return;
     ui[used++] = (UiPoint){c, x, y, 0};
     ui[used++] = (UiPoint){c, x+w, y+h, 0};
 }
 
 static void label(int cx, int y, int k, unsigned int c, const char *s) {
-    const unsigned char *p = (const unsigned char *)s;
-    int n = 0;
-    for (int i=0; p[i]; i++)
-        if ((p[i] & 192) != 128) n++;
-    int x = cx - (6*n-1)*k/2;
-
-    while (*p) {
-        int id = -1;
-        unsigned char ch = *p++;
-        if (ch >= '0' && ch <= '9') id = ch-'0';
-        else if (ch == ':') id = 10;
-        else if (ch == '.') id = 11;
-        else if (ch == 0xD0 && *p >= 0x90 && *p <= 0xAF)
-            id = 12 + (*p++ - 0x90);
-
-        if (id >= 0) {
+    int x = cx - (6*(int)strlen(s)-1)*k/2;
+    while (*s) {
+        unsigned char ch = (unsigned char)*s++;
+        if (ch!=' ') {
+            if (ch>=128) ch='?';
+            int baseline = y + (strchr("gpqy",ch) ? k : 0);
             for (int r=0; r<7; r++) {
-                int bits = font5[id][r];
+                unsigned bits = font5[ch][r];
                 for (int j=0; j<5;) {
-                    if (!(bits & (16 >> j))) { j++; continue; }
-                    int start = j;
-                    while (j<5 && (bits & (16 >> j))) j++;
-                    box(x+start*k, y+r*k, (j-start)*k, k, c);
+                    if (!(bits & (16u >> j))) { j++; continue; }
+                    int first = j;
+                    while (j<5 && (bits & (16u >> j))) j++;
+                    box(x+first*k, baseline+r*k, (j-first)*k, k, c);
                 }
             }
         }
@@ -852,10 +855,10 @@ static void clockPanel(const char *title){
 static void toolsBar(void){
     card(9,231,167,32,NAVY);
     key(20,239,2,RGB(255,156,213));
-    label(103,240,2,WHITE,"ИНВЕНТАРЬ");
+    label(103,240,2,WHITE,"Inventory");
     card(340,231,131,32,NAVY);
     key(352,239,3,AQUA);
-    label(415,240,2,WHITE,"ЯЩИКИ");
+    label(415,240,2,WHITE,"Clothes");
 }
 static void insignia(int cx,int cy,int r){
     static const unsigned short shapes[3][11]={
@@ -872,31 +875,31 @@ static void titleScreen(void){
     coinPanel();
     card(28,32,286,181,NAVY);
     box(28,32,5,181,AQUA);
-    label(171,53,3,WHITE,"ТАЙНЫЙ СЛЕД");
-    for(int i=0;i<3;i++) insignia(95+76*i,107,i);
+    label(171,47,5,WHITE,"Kublox");
+    for(int i=0;i<3;i++) insignia(95+76*i,114,i);
     box(52,148,238,43,AQUA);
-    key(102,161,0,INK);
-    label(184,159,3,INK,"ИГРАТЬ");
+    key(121,161,0,INK);
+    label(185,157,3,INK,"Play");
     toolsBar();
 }
 static void showRole(void){
     int r=unit[0].role;
     unsigned c=roleColor[r];
     static const char *hint[3][2]={
-        {"СОБЕРИ 3 МОНЕТЫ","КРУГ ОТКРОЕТ СЛЕД"},
-        {"ИЩИ КРАСНЫЙ СЛЕД","НАЖМИ КРУГ РЯДОМ С НИМ"},
-        {"ПОДОЙДИ И НАЖМИ КРУГ","МЕТКА ВЫДАСТ ТЕБЯ"}
+        {"Collect 3 coins","Press Circle to show the trail"},
+        {"Follow the red trail","Press Circle when close"},
+        {"Get close and press Circle","Tagging reveals your location"}
     };
     card(46,49,388,173,NAVY);
     box(46,49,388,4,c);
-    label(240,66,2,SUB,"ТВОЯ РОЛЬ");
+    label(240,66,2,SUB,"Your role");
     insignia(121,117,r);
-    label(274,102,4,c,roleName[r]);
+    label(279,101,4,c,roleName[r]);
     label(240,153,2,WHITE,hint[r][0]);
     label(240,178,2,WHITE,hint[r][1]);
     box(46,217,(int)(388*timer/SHOW_TIME),5,c);
 }
-// Мини-карта поворачивается вместе с камерой.
+// The minimap rotates with the camera.
 static void pip(Pos p,int w,unsigned c){
     float co=cosf(camera),si=sinf(camera);
     int x=426+(int)((p.x*co-p.z*si)*2.99f);
@@ -919,33 +922,33 @@ static void playHud(void){
     int r=unit[0].role;
     unsigned color=roleColor[r];
     coinPanel();
-    clockPanel("РАУНД");
+    clockPanel("Round");
     card(9,8,135,50,NAVY);
-    label(76,15,2,color,unit[0].active?roleName[r]:"НАБЛЮДЕНИЕ");
-    snprintf(s,sizeof s,"В ИГРЕ %d",survivors());
+    label(76,15,2,color,unit[0].active?roleName[r]:"Spectating");
+    snprintf(s,sizeof s,"Players: %d",survivors());
     label(76,36,2,WHITE,s);
     radar();
     if(!unit[0].active){
         card(9,205,286,54,NAVY);
-        key(19,213,1,RED);label(153,214,2,WHITE,"СМЕНИТЬ ИГРОКА");
-        key(19,237,0,BLUE);label(153,238,2,WHITE,"В ЛОББИ");
+        key(19,213,1,RED);label(153,214,2,WHITE,"Next player");
+        key(19,237,0,BLUE);label(153,238,2,WHITE,"To lobby");
         return;
     }
     const char *prompt="";
     int ready=0;
     if(r==SHADOW){
-        if(tagCd>0){snprintf(s,sizeof s,"МЕТКА ЧЕРЕЗ %d",(int)ceilf(tagCd)); prompt=s;}
+        if(tagCd>0){snprintf(s,sizeof s,"Tag ready in %ds",(int)ceilf(tagCd)); prompt=s;}
         else{
             ready=nearestTarget(0,2.2f)>=0;
-            prompt=ready?"ПОСТАВИТЬ МЕТКУ":"ПОДОЙДИ БЛИЖЕ";
+            prompt=ready?"Tag player":"Move closer";
         }
     }else if(r==SHERIFF){
         ready=canCatch();
-        prompt=ready?"ПОЙМАТЬ":signalTime>0?"ДОГОНИ КРАСНЫЙ СЛЕД":"ЖДИ КРАСНЫЙ СЛЕД";
+        prompt=ready?"Catch":signalTime>0?"Follow the red trail":"Wait for the trail";
     }else{
         ready=charge==3;
-        snprintf(s,sizeof s,"МОНЕТЫ %d ИЗ 3",charge);
-        prompt=ready?"ОТКРЫТЬ СЛЕД":badgeDown?"ПОДБЕРИ СИНИЙ ЖЕТОН":s;
+        snprintf(s,sizeof s,"Coins: %d/3",charge);
+        prompt=ready?"Reveal trail":badgeDown?"Grab the blue badge":s;
     }
     card(9,225,297,34,ready?color:NAVY);
     key(22,234,1,ready?INK:color); label(173,235,2,ready?INK:WHITE,prompt);
@@ -958,14 +961,14 @@ static void results(void){
     char s[72];
     card(55,42,370,189,NAVY);
     box(55,42,370,4,color);
-    label(240,60,4,color,myWin()?"ПОБЕДА":"ПОРАЖЕНИЕ");
-    label(240,104,2,WHITE,finishReason==CAUGHT?"ШЕРИФ ПОЙМАЛ УБИЙЦУ":
-         finishReason==LAST_ONE?"ОСТАЛСЯ ТОЛЬКО УБИЙЦА":"ВРЕМЯ ВЫШЛО");
-    snprintf(s,sizeof s,"ЗА РАУНД %d   БОНУС %d",earned-bonus,bonus);
+    label(240,60,4,color,myWin()?"Victory":"Defeat");
+    label(240,104,2,WHITE,finishReason==CAUGHT?"Sheriff caught the murderer":
+         finishReason==LAST_ONE?"Only the murderer remains":"Time's up");
+    snprintf(s,sizeof s,"Coins: %d   Bonus: %d",earned-bonus,bonus);
     label(240,135,2,GOLD,s);
-    snprintf(s,sizeof s,"ВСЕГО МОНЕТ %d",coins);
+    snprintf(s,sizeof s,"Total coins: %d",coins);
     label(240,158,2,SUB,s);
-    key(177,194,0,BLUE);label(250,195,2,WHITE,"В ЛОББИ");
+    key(176,194,0,BLUE);label(252,194,2,WHITE,"To lobby");
 }
 static void drawShirt(int x,int y,int k){
     unsigned c=outfit[k].base,b=outfit[k].stripe;
@@ -980,7 +983,7 @@ static void catalog(void){
     int have=!!(owned&(1u<<cursor));
     const Outfit *o=&outfit[cursor];
     card(38,22,404,232,NAVY);
-    label(178,37,3,WHITE,page==SHOP?"ЯЩИКИ":"ИНВЕНТАРЬ");
+    label(178,37,3,WHITE,page==SHOP?"Clothes":"Inventory");
     box(322,33,104,29,SLATE);box(331,41,13,13,GOLD);
     snprintf(s,sizeof s,"%d",coins); label(384,40,2,GOLD,s);
     box(54,78,372,102,SLATE);
@@ -989,20 +992,17 @@ static void catalog(void){
         box(411-2*i,126-2*i,4,4,WHITE);box(411-2*i,126+2*i,4,4,WHITE);
     }
     int lift=openedTime>0 ? (int)(9*fabsf(sinf(openedTime*7))):0;
-    drawShirt(141,95-lift,cursor);
-    if(page==SHOP){
-        box(100,143,82,28,INK);box(104,147,74,20,o->base);
-        box(99,143,84,5,o->stripe);box(135,147,12,12,GOLD);
-    }
-    label(289,93,2,SUB,"ФУТБОЛКА");
+    drawShirt(141,101-lift,cursor);
+
+    label(289,93,2,SUB,"Shirt");
     label(289,117,3,WHITE,o->name);
-    if(!have) snprintf(s,sizeof s,"%d МОНЕТ",o->price);
-    else snprintf(s,sizeof s,"%s",cursor==worn?"НАДЕТО":"В КОЛЛЕКЦИИ");
+    if(!have) snprintf(s,sizeof s,"%d coins",o->price);
+    else snprintf(s,sizeof s,"%s",cursor==worn?"Equipped":"Owned");
     label(289,153,2,have?AQUA:GOLD,s);
     box(54,192,243,32,ask?GOLD:AQUA);
     key(65,200,0,INK);
-    label(184,201,2,INK,ask?"ПОДТВЕРДИТЬ":!have?"КУПИТЬ ЯЩИК":cursor==worn?"НАДЕТО":"НАДЕТЬ");
-    key(313,200,1,RED);label(381,201,2,WHITE,ask?"ОТМЕНА":"НАЗАД");
+    label(184,201,2,INK,ask?"Confirm":!have?"Buy shirt":cursor==worn?"Equipped":"Equip");
+    key(313,200,1,RED);label(381,201,2,WHITE,ask?"Cancel":"Back");
     int n=page==SHOP ? SKINS-1:0;
     if(page==WARDROBE) for(int i=0;i<SKINS;i++) if(owned&(1u<<i)) n++;
     int x=240-10*n;
@@ -1016,8 +1016,8 @@ static void panels(void){
     if(page) catalog();
     else if(state==MENU) titleScreen();
     else if(state==LOBBY){
-        coinPanel();clockPanel("СТАРТ ЧЕРЕЗ");toolsBar();
-        card(161,186,158,32,NAVY);key(174,194,0,BLUE);label(252,195,2,WHITE,"НАЧАТЬ");
+        coinPanel();clockPanel("Starts in");toolsBar();
+        card(161,186,158,32,NAVY);key(174,194,0,BLUE);label(252,195,2,WHITE,"Start");
     }else if(state==REVEAL) showRole();
     else if(state==PLAY) playHud();
     else results();
@@ -1028,13 +1028,13 @@ static void panels(void){
     if((saveError || restoreWarn) && exitWarn<=0){
         int warningY=page ? 1 : state==LOBBY || state==PLAY ? 111 : state==MENU ? 3 : 238;
         box(36,warningY,408,20,INK);
-        label(240,warningY+3,2,saveError?RED:GOLD,saveError?"ОШИБКА ЗАПИСИ":
-            restoreWarn==1?"ЗАГРУЖЕНА РЕЗЕРВНАЯ КОПИЯ":"СОХРАНЕНИЕ НЕ ПРОЧИТАНО");
+        label(240,warningY+2,2,saveError?RED:GOLD,saveError?"Save failed":
+            restoreWarn==1?"Backup save loaded":"Could not read save");
     }
     if(exitWarn>0){
         card(33,89,414,90,INK);
-        label(240,103,2,RED,"ПРОГРЕСС НЕ СОХРАНЕН");
-        label(240,135,2,WHITE,"ПОВТОРИ СТАРТ ДЛЯ ВЫХОДА");
+        label(240,103,2,RED,"Progress not saved");
+        label(240,135,2,WHITE,"Press START again to exit");
     }
     sceGuDisable(GU_DEPTH_TEST);sceGuDisable(GU_TEXTURE_2D);
     sceGuDrawArray(GU_SPRITES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D,
@@ -1084,7 +1084,7 @@ static void drawFrame(void){
     eyeX=focus.x+sinf(camera)*distance;
     eyeZ=focus.z+cosf(camera)*distance;
     if(!officeMap() && state!=MENU){
-        // Приближаем камеру перед высокими объектами двора.
+        // Move the camera closer when tall objects obstruct the view.
         for(float d=.9f;d<distance;d+=.25f){
             float x=focus.x+sinf(camera)*d,z=focus.z+cosf(camera)*d;
             int hit=0;
